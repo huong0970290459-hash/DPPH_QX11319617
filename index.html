@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DPPH 抗自由基試紙分析器</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 設定主要字體為 Inter，用於更好的視覺效果 */
+        :root {
+            font-family: 'Inter', sans-serif;
+        }
+        .name-input {
+            /* 讓名稱輸入框在視覺上更像標籤 */
+            border: 1px solid #d1d5db; /* 保持邊框 */
+            background-color: #ffffff; /* 白色背景 */
+        }
+        .name-input:focus {
+            outline: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white shadow-2xl rounded-xl p-6 md:p-10">
+        <header class="mb-8 border-b pb-4">
+            <h1 class="text-3xl font-extrabold text-indigo-700 tracking-tight">DPPH 抗自由基試紙分析</h1>
+            <p class="text-gray-500 mt-1">使用 CIE L*a*b* 數據進行定量分析與清除率計算（符合 ISO/IEC 17025 數據處理原則）</p>
+        </header>
+
+        <!-- 數據輸入區塊 -->
+        <section id="data-input" class="mb-8">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">輸入數據 (CIE L*a*b* 值)</h2>
+            
+            <!-- 對照組區塊 -->
+            <div id="controls-group" class="mb-8 p-4 border border-blue-200 rounded-lg bg-blue-50">
+                <h3 class="text-lg font-bold text-blue-700 mb-4 border-b border-blue-300 pb-2">對照組 (Controls)</h3>
+                <div id="controls-data-table" class="space-y-4">
+                    <!-- 對照組數據會在此處動態生成 -->
+                </div>
+            </div>
+
+            <!-- 樣品組區塊 -->
+            <div id="samples-group" class="p-4 border border-green-200 rounded-lg bg-green-50">
+                <h3 class="text-lg font-bold text-green-700 mb-4 border-b border-green-300 pb-2">樣品組 (Samples)</h3>
+                <div id="samples-data-table" class="space-y-4 mb-4">
+                    <!-- 樣品組數據會在此處動態生成 -->
+                </div>
+                <!-- 新增按鈕及執行分析按鈕區塊 -->
+                <div class="flex justify-end pt-2 border-t border-green-300 space-x-4">
+                    <!-- 執行分析按鈕 -->
+                    <button id="run-analysis-btn" type="button" onclick="runAnalysis()"
+                            class="flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150">
+                        <!-- 圖表 SVG 圖標 -->
+                        <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                        執行分析
+                    </button>
+                    <!-- 增加樣品按鈕 -->
+                    <button id="add-sample-btn" type="button" onclick="addSample()"
+                            class="flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition duration-150">
+                        <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        + 增加樣品
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 結果顯示區塊 -->
+        <section id="results" class="mt-10">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4 border-t pt-4">分析結果</h2>
+            <div id="summary-metrics" class="bg-indigo-50 p-4 rounded-lg shadow-inner mb-6">
+                <p id="deltaE-max-metric" class="text-sm font-medium text-indigo-800"></p>
+                <p class="text-xs text-indigo-600 mt-1">此值作為動態範圍（Blank vs DPPH Purple）校正基準。</p>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200 shadow-lg rounded-lg">
+                    <thead class="bg-indigo-600 text-white">
+                        <tr>
+                            <th scope="col" class="px-3 py-3 text-left text-xs font-medium uppercase tracking-wider w-1/3">組別 / 濃度</th>
+                            <th scope="col" class="px-3 py-3 text-left text-xs font-medium uppercase tracking-wider">L*</th>
+                            <th scope="col" class="px-3 py-3 text-left text-xs font-medium uppercase tracking-wider">a*</th>
+                            <th scope="col" class="px-3 py-3 text-left text-xs font-medium uppercase tracking-wider">b*</th>
+                            <th scope="col" class="px-3 py-3 text-center text-xs font-medium uppercase tracking-wider">ΔE (vs DPPH 紫)</th>
+                            <th scope="col" class="px-3 py-3 text-center text-xs font-medium uppercase tracking-wider">ΔE 校正值</th>
+                            <th scope="col" class="px-3 py-3 text-center text-xs font-medium uppercase tracking-wider">DPPH 清除率 (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-body" class="bg-white divide-y divide-gray-200">
+                        <!-- 結果行會在此處填充 -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="ec50-info" class="mt-6 p-4 border border-indigo-200 rounded-lg bg-indigo-50">
+                <p class="text-sm text-gray-700">為了更嚴謹地評估樣品A的抗氧化能力，建議收集更多數據點後，利用清除率與濃度數據進行非線性迴歸分析，以計算 IC50/EC50 值。目前數據僅提供清除率的初步估算。</p>
+            </div>
+            
+            <!-- 新增計算公式區塊 -->
+            <div id="formulas" class="mt-8 p-6 border border-gray-300 rounded-lg bg-white shadow-md">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">分析公式</h3>
+                <p class="text-sm text-gray-600 mb-3">本分析器使用的主要分析步驟及相關公式如下：</p>
+
+                <!-- 公式 1: Delta E -->
+                <h4 class="text-base font-semibold text-gray-700 mt-4 mb-2">1. CIE $\Delta E_{76}$ 色差 (標準色差)</h4>
+                <p class="text-sm text-gray-600 italic">用於量化顏色變化（抗氧化能力導致的 DPPH 紫色退去程度）。</p>
+                <div class="overflow-x-auto p-2 bg-gray-50 rounded-md my-2 text-center">
+                    $$\Delta E = \sqrt{(L_{1}^* - L_{2}^*)^2 + (a_{1}^* - a_{2}^*)^2 + (b_{1}^* - b_{2}^*)^2}$$
+                </div>
+
+                <!-- 公式 2: Blank Average (概念性) -->
+                <h4 class="text-base font-semibold text-gray-700 mt-4 mb-2">2. 空白組平均值 (Average Blank Value)</h4>
+                <p class="text-sm text-gray-600 italic">計算所有空白試紙組的 L*、a*、b* 平均值，作為理想的 DPPH 100% 清除後的背景顏色 ($L_{\text{Blank}}^*$ 等)。</p>
+                <div class="overflow-x-auto p-2 bg-gray-50 rounded-md my-2 text-center">
+                    $$L_{\text{Avg}}^* = \frac{1}{N} \sum_{i=1}^{N} L_i^*$$
+                </div>
+
+                <!-- 公式 3: Delta E Corrected (校正值) -->
+                <h4 class="text-base font-semibold text-gray-700 mt-4 mb-2">3. $\Delta E$ 校正值 (Standardized $\Delta E$)</h4>
+                <p class="text-sm text-gray-600 italic">將樣品 $\Delta E$ 相對於系統的最大動態範圍 ($\Delta E_{\text{Blank vs DPPH}}$) 進行標準化。</p>
+                <div class="overflow-x-auto p-2 bg-gray-50 rounded-md my-2 text-center">
+                    $$\Delta E_{\text{Corrected}} = \frac{\Delta E_{\text{Sample vs DPPH}}}{\Delta E_{\text{Blank vs DPPH}}}$$
+                </div>
+                
+                <!-- 公式 4: Scavenging Rate -->
+                <h4 class="text-base font-semibold text-gray-700 mt-4 mb-2">4. DPPH 清除率 (基於 $\Delta E$ 相對標準)</h4>
+                <p class="text-sm text-gray-600 italic">以維生素 C（Vit C）組的 $\Delta E$ 作為 100% 清除的相對基準，用來評估樣品的效能。</p>
+                <div class="overflow-x-auto p-2 bg-gray-50 rounded-md my-2 text-center">
+                    $$\text{清除率}(\%) = \frac{\Delta E_{\text{Sample vs DPPH}}}{\Delta E_{\text{Vit C vs DPPH}}} \times 100$$
+                </div>
+
+                <p class="text-sm text-gray-600 mt-4">符號定義：</p>
+                <ul class="list-disc list-inside text-sm text-gray-600 ml-4 space-y-1">
+                    <li>$L^*, a^*, b^*$：CIE L*a*b* 色彩空間中的三個軸值。</li>
+                    <li>$N$：空白試紙組 (Blank) 的測量次數。</li>
+                    <li>$\Delta E_{\text{Sample vs DPPH}}$：樣品處理後的顏色與 DPPH 紫色組之間的 $\Delta E$。</li>
+                    <li>$\Delta E_{\text{Vit C vs DPPH}}$：維生素 C (100% 清除) 的顏色與 DPPH 紫色組之間的 $\Delta E$。</li>
+                    <li>$\Delta E_{\text{Blank vs DPPH}}$：空白組平均顏色與 DPPH 紫色組之間的 $\Delta E$（即系統的動態範圍 $\Delta E_{\text{Max}}$）。</li>
+                </ul>
+            </div>
+        </section>
+
+    </div>
+
+    <script type="module">
+        // 狀態管理：將數據分為對照組 (固定) 和樣品組 (可變)
+        let controlData = [
+            { id: 'Blank1', name: '空白試紙組 (前端)', L: 49.8, a: -1.6, b: 3.2, type: 'blank', conc: null },
+            { id: 'Blank2', name: '空白試紙組 (後端)', L: 49.8, a: -1.6, b: 3.2, type: 'blank', conc: null },
+            { id: 'DPPH', name: 'DPPH 紫色組 (陰性對照)', L: 45.8, a: 2.3, b: 0.8, type: 'control', conc: null },
+            { id: 'VitC', name: '維生素C對照組 (100% 清除)', L: 37.6, a: 2.3, b: 5.4, type: 'standard', conc: 0.1 },
+        ];
+
+        let sampleData = [
+            { id: 'Sample1', name: '樣品A', L: 44.3, a: 2.8, b: 2.3, type: 'sample', conc: 0.005 },
+            { id: 'Sample2', name: '樣品A', L: 41.8, a: 2.6, b: 4.1, type: 'sample', conc: 0.01 },
+            { id: 'Sample3', name: '樣品A', L: 40.0, a: 3.7, b: 3.9, type: 'sample', conc: 0.02 },
+            { id: 'Sample4', name: '樣品A', L: 38.5, a: 2.4, b: 6.7, type: 'sample', conc: 0.05 },
+            { id: 'Sample5', name: '樣品A', L: 37.8, a: 2.4, b: 6.4, type: 'sample', conc: 0.1 },
+        ];
+
+
+        // 核心計算函數：CIE Delta E 76
+        /**
+         * 計算兩組 L*a*b* 值之間的 Delta E 76 色差。
+         */
+        const calculateDeltaE = (L1, a1, b1, L2, a2, b2) => {
+            const dL = L1 - L2;
+            const da = a1 - a2;
+            const db = b1 - b2;
+            return Math.sqrt(dL * dL + da * da + db * db);
+        };
+
+        // 輔助函數：生成單一輸入列的 HTML
+        const generateDataRowHtml = (item) => {
+            const isSampleOrStandard = item.type === 'sample' || item.type === 'standard';
+            const isSample = item.type === 'sample';
+
+            // 濃度輸入 (僅樣品和標準品)
+            const concentrationInput = isSampleOrStandard ? `
+                <div class="flex items-center space-x-1 w-full sm:w-40 ml-0 sm:ml-4">
+                    <input id="${item.id}-conc" type="number" value="${item.conc || ''}" step="0.001" placeholder="濃度 mg/mL" 
+                           class="w-full p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-sm text-center" 
+                           data-key="conc">
+                    <span class="text-sm text-gray-500 whitespace-nowrap">mg/mL</span>
+                </div>
+            ` : `<div class="w-full sm:w-40 ml-0 sm:ml-4"></div>`; // 佔位符保持對齊
+
+            // 刪除按鈕 (僅樣品組)
+            const deleteButton = isSample ? `
+                <button type="button" onclick="deleteSample('${item.id}')"
+                        class="p-1 ml-4 text-red-600 hover:text-red-800 rounded-full hover:bg-red-100 transition duration-150 flex-shrink-0"
+                        title="刪除樣品">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+            ` : `<div class="w-5 h-5 ml-4 flex-shrink-0"></div>`; // 佔位符保持對齊
+
+            return `
+                <div id="row-${item.id}" class="flex flex-col sm:flex-row items-center space-y-2 sm:space-y-0 sm:space-x-4 p-3 bg-white rounded-md shadow-sm">
+                    
+                    <!-- 名稱 & 濃度區塊 -->
+                    <div class="flex flex-col sm:flex-row items-center w-full sm:w-auto flex-grow">
+                        <!-- 可編輯的組別名稱 -->
+                        <input id="${item.id}-name" type="text" value="${item.name}" placeholder="組別名稱"
+                               class="name-input w-full sm:w-60 p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-gray-700"
+                               data-key="name" oninput="runAnalysis()">
+                        
+                        <!-- 濃度輸入 (僅樣品和標準品) -->
+                        ${concentrationInput}
+                    </div>
+
+                    <!-- L*a*b* 輸入 -->
+                    <div class="flex space-x-2 w-full sm:w-auto mt-2 sm:mt-0 flex-shrink">
+                        <input id="${item.id}-L" type="number" value="${item.L}" step="0.1" placeholder="L*" 
+                               class="w-1/3 p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-sm text-center" data-key="L" oninput="runAnalysis()">
+                        <input id="${item.id}-a" type="number" value="${item.a}" step="0.1" placeholder="a*" 
+                               class="w-1/3 p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-sm text-center" data-key="a" oninput="runAnalysis()">
+                        <input id="${item.id}-b" type="number" value="${item.b}" step="0.1" placeholder="b*" 
+                               class="w-1/3 p-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-sm text-center" data-key="b" oninput="runAnalysis()">
+                    </div>
+                    
+                    <!-- 刪除按鈕 -->
+                    ${deleteButton}
+                </div>
+            `;
+        };
+
+        // 渲染輸入數據表單
+        const renderDataInputs = () => {
+            const controlsDataTable = document.getElementById('controls-data-table');
+            const samplesDataTable = document.getElementById('samples-data-table');
+
+            // 渲染對照組
+            controlsDataTable.innerHTML = controlData.map(generateDataRowHtml).join('');
+            
+            // 渲染樣品組
+            samplesDataTable.innerHTML = sampleData.map(generateDataRowHtml).join('');
+
+
+            // 綁定所有輸入事件以即時更新 (統一綁定到兩個區塊的所有 input)
+            // Note: oninput is now directly included in generateDataRowHtml for simplicity
+        };
+
+        // 新增樣品
+        const addSample = () => {
+            const newId = 'Sample' + crypto.randomUUID().substring(0, 8); // 確保 ID 唯一
+            const newSample = { 
+                id: newId, 
+                name: '新樣品', 
+                L: 45.0, // 預設值
+                a: 2.0, 
+                b: 1.5, 
+                type: 'sample', 
+                conc: 0.01 
+            };
+            sampleData.push(newSample);
+            renderDataInputs();
+            runAnalysis(); // 渲染後立即執行一次分析
+        };
+
+        // 刪除樣品
+        const deleteSample = (id) => {
+            // 確認至少保留一個樣品，防止使用者誤刪所有可測量的組別
+            if (sampleData.length <= 1) {
+                // 由於規範禁止使用 alert/confirm，我們僅在 console 輸出警告
+                console.warn("至少需要保留一組樣品數據進行分析。");
+                return; 
+            }
+            sampleData = sampleData.filter(item => item.id !== id);
+            renderDataInputs();
+            runAnalysis(); // 刪除後立即執行一次分析
+        };
+
+        // 執行所有分析計算
+        const runAnalysis = () => {
+            // 1. 從 UI 讀取最新的數據並合併
+            // 由於 controlData 是固定的，我們只需更新其 L*a*b* 值，然後遍歷 sampleData
+            const allData = [...controlData, ...sampleData].map(item => {
+                const LInput = document.getElementById(`${item.id}-L`);
+                const aInput = document.getElementById(`${item.id}-a`);
+                const bInput = document.getElementById(`${item.id}-b`);
+                const nameInput = document.getElementById(`${item.id}-name`);
+
+                // 檢查元素是否存在，避免在刪除或新增過程中出現錯誤
+                if (!LInput || !aInput || !bInput || !nameInput) {
+                    // 如果元素不存在，使用原始數據或跳過
+                    return item; 
+                }
+
+                const L = parseFloat(LInput.value);
+                const a = parseFloat(aInput.value);
+                const b = parseFloat(bInput.value);
+                const name = nameInput.value;
+
+                let conc = item.conc;
+                if (item.type === 'sample' || item.type === 'standard') {
+                    const concInput = document.getElementById(`${item.id}-conc`);
+                    if (concInput) {
+                        conc = parseFloat(concInput.value);
+                    }
+                }
+                return { ...item, L, a, b, name, conc };
+            }).filter(item => item.L && item.a && item.b); // 過濾掉無法解析的無效行
+
+            // 2. 識別對照組和空白組
+            const dpphControl = allData.find(item => item.type === 'control');
+            const vitCStandard = allData.find(item => item.type === 'standard');
+            const blankSamples = allData.filter(item => item.type === 'blank');
+
+            if (!dpphControl || !vitCStandard || blankSamples.length === 0) {
+                // 如果關鍵對照組數據缺失，則無法計算清除率
+                document.getElementById('deltaE-max-metric').textContent = "無法計算：關鍵對照組數據缺失。";
+                document.getElementById('results-body').innerHTML = '';
+                return;
+            }
+
+            // 3. 計算 Blank vs DPPH Purple 的 ΔE 作為動態範圍校正基準 ΔE_Max
+            const blankAvgL = blankSamples.reduce((sum, item) => sum + item.L, 0) / blankSamples.length;
+            const blankAvga = blankSamples.reduce((sum, item) => sum + item.a, 0) / blankSamples.length;
+            const blankAvgb = blankSamples.reduce((sum, item) => sum + item.b, 0) / blankSamples.length;
+
+            const deltaEMax = calculateDeltaE(
+                blankAvgL, blankAvga, blankAvgb,
+                dpphControl.L, dpphControl.a, dpphControl.b
+            );
+
+            document.getElementById('deltaE-max-metric').textContent = 
+                `校正基準 ΔE (空白試紙 vs DPPH 紫色): ${deltaEMax.toFixed(3)}`;
+
+            // 4. 計算所有組別與 DPPH 紫色組之間的 ΔE
+            const results = allData.map(item => {
+                const deltaE = calculateDeltaE(
+                    item.L, item.a, item.b,
+                    dpphControl.L, dpphControl.a, dpphControl.b
+                );
+
+                // 5. 計算 ΔE 校正值 (用於標準化)
+                const deltaECorrected = deltaEMax > 0 ? deltaE / deltaEMax : 0;
+
+                return { ...item, deltaE, deltaECorrected };
+            });
+
+            // 6. 識別維生素C對照組的 ΔE 基準值 (作為100%清除率的標準)
+            const vitCResult = results.find(item => item.type === 'standard');
+            const deltaEVitC = vitCResult ? vitCResult.deltaE : 0;
+            
+            // 7. 計算 DPPH 清除率 (%)
+            const finalResults = results.map(item => {
+                let scavengingRate = 0;
+                
+                if (item.type === 'control') {
+                    scavengingRate = 0; // DPPH 紫色組
+                } else if (item.type === 'standard') {
+                    scavengingRate = 100; // 維生素C組 (作為 100% 基準)
+                } else if (deltaEVitC > 0) {
+                    // 清除率 = (樣品 ΔE / 100%清除 ΔE) * 100
+                    scavengingRate = (item.deltaE / deltaEVitC) * 100;
+                    scavengingRate = Math.min(100, Math.max(0, scavengingRate)); // 限制在 0% 到 100%
+                }
+
+                return { ...item, scavengingRate: scavengingRate.toFixed(2) };
+            });
+
+            // 8. 渲染結果
+            renderResultsTable(finalResults, dpphControl);
+        };
+
+        // 渲染結果表格
+        const renderResultsTable = (results, dpphControl) => {
+            const resultsBody = document.getElementById('results-body');
+            resultsBody.innerHTML = results.map(item => {
+                const isControl = item.type === 'control';
+                const isStandard = item.type === 'standard';
+                const isSample = item.type === 'sample';
+                const isBlank = item.type === 'blank';
+
+                let rowClass = '';
+                if (isControl) rowClass = 'bg-red-50 font-semibold text-red-700';
+                else if (isStandard) rowClass = 'bg-green-50 font-semibold text-green-700';
+                else if (isSample) rowClass = 'hover:bg-gray-100';
+                else if (isBlank) rowClass = 'bg-gray-50 text-gray-500';
+
+                // 顯示名稱和濃度 (如果 conc 是有效數字)
+                const concentrationText = (item.conc !== null && !isNaN(item.conc)) ? ` (${item.conc.toFixed(3)} mg/mL)` : '';
+                const displayName = item.name + concentrationText;
+
+                // 數值顯示格式處理
+                const displayDeltaE = isControl ? 0.000 : item.deltaE.toFixed(3);
+                const displayScavengingRate = isControl ? '0.00' : item.scavengingRate;
+                const displayCorrectedDeltaE = isControl ? 0.000 : item.deltaECorrected.toFixed(3);
+
+
+                return `
+                    <tr class="${rowClass}">
+                        <td class="px-3 py-3 whitespace-nowrap text-sm font-medium text-gray-900 flex items-center">
+                            ${isControl ? '🟣' : isStandard ? '🟡' : isBlank ? '⚪' : '🧪'}
+                            <span class="ml-2">${displayName}</span>
+                        </td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500">${item.L.toFixed(1)}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500">${item.a.toFixed(1)}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500">${item.b.toFixed(1)}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-center font-mono">${displayDeltaE}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-center font-mono">${displayCorrectedDeltaE}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-center font-bold">
+                            ${displayScavengingRate}%
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        // 初始化
+        window.onload = () => {
+            // 為了讓 JavaScript 函數能夠被 HTML 內嵌的 onclick/oninput 調用
+            window.runAnalysis = runAnalysis; 
+            window.addSample = addSample;
+            window.deleteSample = deleteSample;
+            
+            renderDataInputs();
+            runAnalysis();
+        };
+
+    </script>
+</body>
+</html>
